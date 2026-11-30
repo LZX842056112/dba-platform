@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { EchartsBase } from '../../components/charts/EchartsBase';
 import { Empty, PagePanel, ReportingWindow, StatCard } from '../../components/PageBits';
 import { gaugeOption, pieOption } from '../../features/dashboard/simpleCharts';
-import { getCostSummary, getCoverage, getTopSpenders } from '../../features/finops/api';
+import { getCostSummary, getCoverage } from '../../features/finops/api';
 import { getSelfCost } from '../../features/observability/api';
 import { formatMicroUsd, formatNumber } from '../../lib/format';
 
@@ -16,13 +16,12 @@ export function CostOverviewPage() {
   const [hours, setHours] = useState(30 * 24);
   const summary = useQuery({ queryKey: ['finops-summary', hours], queryFn: () => getCostSummary(hours), refetchInterval: 30000 });
   const coverage = useQuery({ queryKey: ['finops-coverage', hours], queryFn: () => getCoverage(hours), refetchInterval: 30000 });
-  const top = useQuery({ queryKey: ['finops-top', hours], queryFn: () => getTopSpenders(hours), refetchInterval: 30000 });
   const self = useQuery({ queryKey: ['obs-self', hours], queryFn: () => getSelfCost(hours), refetchInterval: 30000 });
 
-  const byModel = Object.entries(summary.data?.by_model ?? {})
-    .filter(([, value]) => value > 0)
-    .map(([name, value]) => ({ name: name || '未记录模型', value }));
-  const topSpenders = (top.data ?? []).filter((spender) => spender.cost_micro_usd > 0);
+  const modelCosts = Object.entries(summary.data?.by_model ?? {}).filter(([, cost]) => cost > 0);
+  const byModel = modelCosts.map(([name, value]) => ({ name: name || '未记录模型', value }));
+  const topSpenders = modelCosts.sort(([, a], [, b]) => b - a).slice(0, 20);
+  const costStatus = summary.isPending ? '正在加载…' : summary.isError ? '成本数据暂不可用。' : undefined;
   const totalCalls = coverage.data?.total_calls;
   const pricedRatio = Math.round((coverage.data?.priced_ratio ?? 0) * 100);
 
@@ -34,7 +33,7 @@ export function CostOverviewPage() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <ReportingWindow hours={hours} onChange={setHours} />
-      {(summary.isError || coverage.isError || top.isError || self.isError) && <div role="alert">部分 FinOps 指标读取失败。</div>}
+      {(summary.isError || coverage.isError || self.isError) && <div role="alert">部分 FinOps 指标读取失败。</div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
         <StatCard label="区间成本" value={formatMicroUsd(summary.data?.total)} />
         <StatCard label="模型调用" value={formatNumber(totalCalls)} />
@@ -45,7 +44,7 @@ export function CostOverviewPage() {
         <PagePanel title="按模型成本分解">
           {byModel.length ? (
             <div style={{ height: 280 }}><EchartsBase option={pieOption(byModel)} height="100%" /></div>
-          ) : <Empty text={summary.isPending ? '正在加载…' : '所选区间没有已汇总的模型成本。'} />}
+          ) : <Empty text={costStatus ?? '所选区间没有已汇总的模型成本。'} />}
         </PagePanel>
         <PagePanel title="计价覆盖率">
           {totalCalls ? (
@@ -58,12 +57,12 @@ export function CostOverviewPage() {
           <table className="data-table">
             <thead><tr><th>#</th><th>维度</th><th>成本</th></tr></thead>
             <tbody>
-              {topSpenders.map((s, i) => (
-                <tr key={s.key}><td>{i + 1}</td><td>{s.key || '未记录模型'}</td><td>{formatMicroUsd(s.cost_micro_usd)}</td></tr>
+              {topSpenders.map(([model, cost], i) => (
+                <tr key={model}><td>{i + 1}</td><td>{model || '未记录模型'}</td><td>{formatMicroUsd(cost)}</td></tr>
               ))}
             </tbody>
           </table>
-        ) : <Empty text={top.isPending ? '正在加载…' : '所选区间没有已汇总的排名。'} />}
+        ) : <Empty text={costStatus ?? '所选区间没有已汇总的排名。'} />}
       </PagePanel>
       <PagePanel title="平台自身成本（不含业务流量）">
         {selfModules.length ? (

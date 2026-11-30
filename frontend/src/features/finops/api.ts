@@ -69,10 +69,6 @@ export function getCostTimeseries(): Promise<CostTimeseries> {
   return api.get<CostTimeseries>('/finops/cost/timeseries');
 }
 
-export function getTopSpenders(hours: number): Promise<Array<{ key: string; cost_micro_usd: number }>> {
-  return api.get<Array<{ key: string; cost_micro_usd: number }>>(`/finops/cost/top-spenders${recentWindowQuery(hours)}`);
-}
-
 export function getCoverage(hours: number): Promise<Coverage> {
   return api.get<Coverage>(`/finops/cost/coverage${recentWindowQuery(hours)}`);
 }

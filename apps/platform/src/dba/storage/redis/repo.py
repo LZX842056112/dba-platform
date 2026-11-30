@@ -154,11 +154,13 @@ class RedisProgressWriter:
         """读取保留事件与序号水位；水位 TTL 长于事件列表以检测完整过期。"""
         import json  # noqa: PLC0415
 
-        raw = await self._storage.client.lrange(self._key(trace_id), 0, -1)
+        async with self._storage.client.pipeline(transaction=False) as pipe:
+            pipe.lrange(self._key(trace_id), 0, -1)
+            pipe.hget(self._meta_key(trace_id), "latest_seq")
+            raw, stored_latest = await pipe.execute()
         events = [json.loads(item) for item in raw]
         oldest = min((int(event.get("seq", 0)) for event in events), default=None)
         latest = max((int(event.get("seq", 0)) for event in events), default=None)
-        stored_latest = await self._storage.client.hget(self._meta_key(trace_id), "latest_seq")
         if stored_latest is not None:
             latest = max(latest or 0, int(stored_latest))
         return events, oldest, latest

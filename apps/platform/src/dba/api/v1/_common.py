@@ -1,15 +1,4 @@
-"""API v1 共享工具（时间窗解析 + 服务降级取用）。
-
-本模块收敛两类在多个 router 里反复出现的样板代码：
-
-1. **时间窗解析**：finops / observability 都用「``from/to`` + ISO8601 解析 +
-   缺省回退到近 N 小时/天」，统一到 ``parse_window``，
-   避免解析规则改一处漏一处。
-2. **可选服务降级**：接口层对「模块未装配 / 存储不可用」的统一处理是
-   「返回一个空壳默认值，不 500」。此前每个 handler 都手写
-   ``service = container.get(...); if service is None: return {...}``，
-   30+ 处重复且默认值散落各处；``service_or_default`` 把它收敛成一行。
-"""
+"""API v1 共享工具。解析报表时间窗，读取运行详情的 span 树。"""
 
 from __future__ import annotations
 
@@ -20,7 +9,7 @@ from typing import Any
 from dba.di import Container
 from dba.util.time import parse_utc_naive, utcnow_naive
 
-__all__ = ["parse_window", "read_run_doc", "service_or_default", "storage_or_default"]
+__all__ = ["parse_window", "read_run_doc"]
 
 logger = logging.getLogger("dba.api.v1.common")
 
@@ -37,41 +26,13 @@ def parse_window(
     return since, until
 
 
-def service_or_default(container: Container, key: str, default: Any) -> Any:
-    """取容器中的可选服务；未装配 / 存储不可用时返回 ``default``。
-
-    用途：把「模块降级」的样板逻辑收敛成一行，例如::
-
-        service = service_or_default(container, "finops_service", None)
-        if service is None:
-            return {"total": 0}
-
-    与直接 ``container.get(key)`` 的区别只在于**语义命名**：本函数用于表达
-    「这是可选服务，缺失要降级」，让 `container.get(key, default)` 的用法
-    与「必须存在的依赖」区分开，便于检索所有降级点。
-
-    参数：``container`` DI 容器；``key`` 服务键；``default`` 缺省返回值。
-    返回：服务实例或 ``default``。
-    """
-    value = container.get(key)
-    return default if value is None else value
-
-
-def storage_or_default(container: Container, default: Any = None) -> Any:
-    """取 MySQL Repository 聚合（``repos``）；存储不可用时返回 ``default``。
-
-    薄封装：``repos`` 是接口层最常用的可选依赖（列表类接口在存储不可用时统一返回 ``[]``）。
-    """
-    return service_or_default(container, "repos", default)
-
-
 async def read_run_doc(container: Container, trace_id: str) -> dict[str, Any]:
     """从 Mongo ``run_doc`` 仓储读取 span 树；缺失或读取失败时返回空对象。
 
     两个公开 Run 详情端点共用此入口，避免误把运行记录服务当作文档存储。
     输入为 DI 容器和 trace id，输出保持 API 既有的字典响应形状。
     """
-    mongo_repos = service_or_default(container, "mongo_repos", None)
+    mongo_repos = container.get("mongo_repos")
     if mongo_repos is None:
         return {}
     # ``MongoRepositories.run_doc`` 在 __init__ 里无条件构造，无需 getattr 兜底

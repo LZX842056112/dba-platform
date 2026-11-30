@@ -67,13 +67,13 @@ function dayOf(ts: string): string {
   return ts.length >= 10 ? ts.slice(5, 10) : ts;
 }
 
-function useClock(): string {
+function MonitorClock() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  return now.toLocaleTimeString('zh-CN', { hour12: false });
+  return <span className="cockpit__meta">{now.toLocaleTimeString('zh-CN', { hour12: false })}</span>;
 }
 
 /** 翻牌数字：目标值来自接口，动画只做过渡；target 缺失时显示「—」。 */
@@ -98,7 +98,6 @@ function CountValue({
 export function FlowMonitorPage() {
   const [hours, setHours] = useState(24);
   const [moduleFilter, setModuleFilter] = useState<string | null>(null);
-  const clock = useClock();
 
   const overview = useQuery({
     queryKey: ['obs-overview', hours],
@@ -271,7 +270,7 @@ export function FlowMonitorPage() {
               <option value={720}>近 30 天</option>
               <option value={2160}>近 90 天</option>
             </select>
-            <span className="cockpit__meta">{clock}</span>
+            <MonitorClock />
           </span>
         </header>
 

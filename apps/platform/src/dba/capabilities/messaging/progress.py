@@ -105,31 +105,32 @@ class ProgressPublisher:
         page_reader = getattr(self._writer, "replay_page", None)
         if page_reader is None:
             raws = await self._writer.replay(trace_id, after_seq=0)
-            latest = max((int(row.get("seq", 0)) for row in raws), default=None)
+            seqs = [int(raw.get("seq", 0)) for raw in raws]
+            oldest = min(seqs, default=None)
+            latest = max(seqs, default=None)
         else:
-            raws, _oldest, latest = await page_reader(trace_id)
-        events = [
-            ProgressEvent(
-                trace_id=str(raw.get("trace_id", trace_id)),
-                seq=int(raw.get("seq", 0)),
-                event=str(raw.get("event", "message")),
-                data=dict(raw.get("data") or {}),
-                ts_ms=int(raw.get("ts_ms", 0)),
-            )
-            for raw in raws
-        ]
-        oldest = min((event.seq for event in events), default=None)
-        available_latest = max((event.seq for event in events), default=None)
-        latest = max(
-            (value for value in (latest, available_latest) if value is not None), default=None
-        )
+            raws, oldest, latest = await page_reader(trace_id)
+        events: list[ProgressEvent] = []
+        if latest is not None and after_seq < latest:
+            for raw in raws:
+                seq = int(raw.get("seq", 0))
+                if seq > after_seq:
+                    events.append(
+                        ProgressEvent(
+                            trace_id=str(raw.get("trace_id", trace_id)),
+                            seq=seq,
+                            event=str(raw.get("event", "message")),
+                            data=dict(raw.get("data") or {}),
+                            ts_ms=int(raw.get("ts_ms", 0)),
+                        )
+                    )
         has_gap = (
             after_seq < oldest - 1
             if oldest is not None
             else latest is not None and after_seq < latest
         )
         return ProgressReplay(
-            events=[event for event in events if event.seq > after_seq],
+            events=events,
             oldest_seq=oldest,
             latest_seq=latest,
             has_gap=has_gap,

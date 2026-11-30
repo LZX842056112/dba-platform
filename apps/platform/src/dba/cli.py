@@ -2,8 +2,7 @@
 
 对齐《设计文档 v2》§4.7 / §12.4 与《实现要点清单》§1.2.6.4。
 
-子命令：``migrate`` / ``bootstrap-storage`` / ``seed``（B0 交付骨架与 ``--help``）；
-``reindex`` 于后续批次接线。
+子命令包括 ``migrate``、``bootstrap-storage`` 和 ``seed``。
 """
 
 from __future__ import annotations
@@ -48,10 +47,7 @@ def _build_parser() -> argparse.ArgumentParser:
     b = sub.add_parser("bootstrap-storage", help="建 Milvus collection / ES index / MinIO bucket")
     b.add_argument("--only", default=None, help="仅初始化指定组件（milvus/es/minio）")
 
-    s = sub.add_parser("seed", help="灌入角色 / 价格表 / 预算；可初始化首个管理员")
-
-    r = sub.add_parser("reindex", help="重建检索索引（Milvus / ES）")
-    r.add_argument("--target", default="all", help="milvus | es | all")
+    sub.add_parser("seed", help="灌入角色 / 价格表 / 预算；可初始化首个管理员")
 
     return parser
 
@@ -170,20 +166,10 @@ def cmd_seed(args: argparse.Namespace) -> int:
     return int(completed.returncode)
 
 
-def cmd_reindex(args: argparse.Namespace) -> int:
-    """重建检索索引（Milvus / ES）。★ B3：由 worker 的 reindex job 落地。"""
-    print(
-        f"[reindex] target={args.target}：由 worker ``reindex`` job 落地"
-        "（Milvus 重灌向量 / ES 重建索引）。当前批次仅登记入口，执行在 B4/B5 接线。"
-    )
-    return 0
-
-
 _DISPATCH = {
     "migrate": cmd_migrate,
     "bootstrap-storage": cmd_bootstrap_storage,
     "seed": cmd_seed,
-    "reindex": cmd_reindex,
 }
 
 

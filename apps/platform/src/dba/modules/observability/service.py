@@ -21,6 +21,8 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from dba_runtime.errors import StorageUnavailableError
+
 from .anomaly import SELF_MODULES
 
 __all__ = ["ObservabilityService"]
@@ -71,9 +73,9 @@ class ObservabilityService:
             flt["model"] = model
         try:
             rows = await self._metric.timeseries(flt)
-        except Exception as exc:  # noqa: BLE001 - 查询失败降级为空
-            logger.warning("metric_daily 时序查询失败（降级为空）：%s", exc)
-            return []
+        except StorageUnavailableError as exc:
+            logger.warning("metric_daily 时序查询失败：%s", exc)
+            raise StorageUnavailableError("指标数据暂不可用") from exc
         series: list[dict[str, Any]] = []
         for row in rows:
             if agent_uid is not None and str(row.get("agent_uid") or "") != agent_uid:
